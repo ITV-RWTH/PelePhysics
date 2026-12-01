@@ -57,6 +57,7 @@ def convert(
     gas_name,
     interface_name,
     plog_pressure,
+    use_eucken=False,
 ):
     """Convert a mechanism file."""
     print(f"""Converting file {fname}""")
@@ -81,6 +82,7 @@ def convert(
         qss_format_input,
         qss_symbolic_jac,
         plog_pressure,
+        use_eucken,
     )
     conv.writer()
     conv.formatter()
@@ -95,6 +97,7 @@ def convert_lst(
     chemistry,
     gas_name,
     interface_name,
+    use_eucken=False,
 ):
     """Convert mechanisms from a file containing a list of directories."""
     mechnames, plog_pressures = parse_lst_file(lst)
@@ -111,6 +114,7 @@ def convert_lst(
                 repeat(gas_name),
                 repeat(interface_name),
                 plog_pressures,
+                repeat(use_eucken),
             ),
         )
 
@@ -122,6 +126,7 @@ def convert_lst_qss(
     chemistry,
     gas_name,
     interface_name,
+    use_eucken=False,
 ):
     """Convert QSS mechanisms from a file of directories and format input."""
     mechnames, qss_format_inputs, plog_pressures = parse_qss_lst_file(lst)
@@ -138,6 +143,7 @@ def convert_lst_qss(
                 repeat(gas_name),
                 repeat(interface_name),
                 plog_pressures,
+                repeat(use_eucken),
             ),
         )
 
@@ -214,6 +220,14 @@ def main():
         default=None,
     )
 
+    parser.add_argument(
+        "-ek",
+        "--use_eucken",
+        action="store_true",
+        help="Use the Eucken formulation for the pure species "
+        "thermal conductivities instead of the Warnatz formulation",
+    )
+
     args = parser.parse_args()
 
     if args.chemistry == "heterogeneous":
@@ -231,6 +245,7 @@ def main():
             args.gas_name,
             args.interface_name,
             args.plog_pressure,
+            args.use_eucken,
         )
     elif args.lst:
         convert_lst(
@@ -242,6 +257,7 @@ def main():
             args.chemistry,
             args.gas_name,
             args.interface_name,
+            args.use_eucken,
         )
     elif args.lst_qss:
         convert_lst_qss(
@@ -251,6 +267,7 @@ def main():
             args.chemistry,
             args.gas_name,
             args.interface_name,
+            args.use_eucken,
         )
     end = time.time()
     print(f"CEPTR run time: {end-start:.2f} s")

@@ -62,6 +62,8 @@ There are three ways to use CEPTR to generate C++ mechanism files for a given ch
      $ cd ${PELE_PHYSICS_HOME}/Support/ceptr
      $ poetry run convert -f ${PELE_PHYSICS_HOME}/Mechanisms/LiDryer/mechanism.yaml
 
+   The optional ``--use_eucken`` flag fits the pure-species thermal conductivities with the Eucken formulation, :math:`\lambda_i = \mu_i (c_{v,i} + \frac{9}{4} R) / W_i`, instead of the default Warnatz formulation (monatomic species are unaffected).
+
    .. note:: CEPTR interpretations of heterogeneous mechanisms is currently a work in progress.
 
    .. note:: CEPTR offers only partial support for mechanisms with pressure-dependent Arrhenius (PLOG) reactions.
@@ -88,6 +90,8 @@ There are three ways to use CEPTR to generate C++ mechanism files for a given ch
 3. Using a helper script in the ``Mechanisms`` directory::
 
      $ bash ${PELE_PHYSICS_HOME}/Mechanisms/converter.sh -f ./LiDryer/mechanism.yaml
+
+   Add ``-e`` to convert with the Eucken formulation for the thermal conductivities.
 
 
 Generating a reduced, QSS chemistry file

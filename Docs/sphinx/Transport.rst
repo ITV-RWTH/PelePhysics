@@ -42,15 +42,16 @@ This is another minimal model, based on the temperature dependence of viscosity 
 
 .. math::
 
-   \mu = \mu_{ref} \left(\frac{T}{T_{ref}} \right)^{3/2} \frac{T_{ref} + S} {T + S},
+   \mu = \mu_{ref} \left(\frac{T}{T_{ref}} \right)^{n} \frac{T_{ref} + S} {T + S},
 
-where :math:`\mu_{ref}` is the dynamic viscosity at a reference temperature :math:`T_{ref}` and :math:`S` is a constant. In the PelePhysics implementation, the thermal conductivity is then computed based on a user-specified Prandtl number, :math:`\lambda = \mu c_p / Pr`, where the heat capacity :math:`c_p` is evaluated using the EOS model. The user may specify constant values for the bulk viscosity and diffusvity (a single value for all species). Soret effects are not supported for this Transport model (:math:`\chi_i = 0`).
+where :math:`\mu_{ref}` is the dynamic viscosity at a reference temperature :math:`T_{ref}`, :math:`S` is a constant and the exponent :math:`n` defaults to the classical value 3/2. In the PelePhysics implementation, the thermal conductivity is then computed based on a user-specified Prandtl number, :math:`\lambda = \mu c_p / Pr`, where the heat capacity :math:`c_p` is evaluated using the EOS model. The user may specify constant values for the bulk viscosity and diffusvity (a single value for all species). Soret effects are not supported for this Transport model (:math:`\chi_i = 0`).
 
 For Sutherland transport, there are several runtime parameters that may be specified in the input file: ::
 
   transport.Prandtl_number = 0.7
-  transport.viscosity_mu_ref = 17.16
+  transport.viscosity_mu_ref = 17.16e-5
   transport.viscosity_T_ref = 273.15
+  transport.viscosity_power = 1.5
   transport.viscosity_S = 110.4
   transport.const_bulk_viscosity = 0.0
   transport.const_diffusivity = 1.0
@@ -79,6 +80,23 @@ All Simple transport evaluations start by replacing the mass fractions with "tra
 and deriving the mole fractions from :math:`Y^{tr}`. This keeps every quantity finite for pure components and vanishing species (as in EGlib) and only affects species whose mole fraction is below roughly :math:`\epsilon`. The default is the value that was hard-coded before the parameter existed, so the default results are unchanged bitwise; EGlib's own examples use :math:`10^{-16}`.
 
 The mixture-averaged diffusivity returned in ``Ddiag`` is :math:`\rho \, (W_i / \overline{W}) \, D_i^{mix}` with :math:`D_i^{mix} = (1 - Y_i) / \sum_{j \neq i} X_j / \mathcal{D}_{ij}` the Hirschfelder-Curtiss approximation, so that the species mass flux is :math:`\mathbf{F}_i = -\texttt{Ddiag}_i \nabla X_i`.
+
+Optional mixing rules
+---------------------
+
+The mixture viscosity and (with ``conductivity_model = mixture``) the mixture thermal conductivity are by default obtained from the empirical rules :math:`\mu = (\sum_i X_i \mu_i^6)^{1/6}` and :math:`\lambda = (\sum_i X_i \lambda_i^{1/4})^4`. Alternative rules can be selected at run time: ::
+
+  transport.use_wilke_mixture = 0         # Wilke rule for the viscosity
+  transport.use_mathur_mixture = 0        # Mathur rule for the thermal conductivity
+  transport.use_sutherland_viscosity = 0  # Sutherland law for the viscosity
+  transport.viscosity_mu_ref = 17.16e-5   # Sutherland parameters (CGS), as above
+  transport.viscosity_T_ref = 273.15
+  transport.viscosity_power = 1.5
+  transport.viscosity_S = 110.4
+
+The Wilke rule is :math:`\mu = \sum_i X_i \mu_i / \sum_j X_j \phi_{ij}` with :math:`\phi_{ij} = [1 + (\mu_i/\mu_j)^{1/2} (W_j/W_i)^{1/4}]^2 / \sqrt{8 (1 + W_i/W_j)}`, the Mathur rule is :math:`\lambda = \frac{1}{2} (\sum_i X_i \lambda_i + 1 / \sum_i X_i/\lambda_i)`. With ``use_sutherland_viscosity`` the mixture viscosity is given by the Sutherland law of the previous section, independently of the composition (the pure-species viscosities are still used for the bulk viscosity and the LCT systems). ``use_wilke_mixture`` and ``use_sutherland_viscosity`` are mutually exclusive, and ``use_mathur_mixture`` requires ``conductivity_model = mixture``.
+
+The pure-species conductivities :math:`\lambda_i` are fitted by CEPTR when the mechanism is converted. By default they follow the Warnatz formulation; converting with ``--use_eucken`` (``converter.sh -e``) uses instead the Eucken formulation :math:`\lambda_i = \mu_i (c_{v,i} + \frac{9}{4} R) / W_i` for polyatomic species.
 
 When Simple transport is used with the Soave-Redlich-Kwong equation of state, additional corrections are used to modify the transport coefficients to account for real gas effects based on `Chung et al. (1988) <https://doi.org/10.1021/ie00076a024>`_. Soret effects are not supported for SRK.
 

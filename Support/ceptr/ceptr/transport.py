@@ -9,7 +9,7 @@ import ceptr.thermo as cth
 import ceptr.writer as cw
 
 
-def transport(fstream, mechanism, species_info):
+def transport(fstream, mechanism, species_info, use_eucken=False):
     """Write the transport functions."""
     cw.writer(fstream, cw.comment("Transport function declarations "))
     n_species = species_info.n_species
@@ -30,7 +30,16 @@ def transport(fstream, mechanism, species_info):
     zrot(fstream, mechanism, species_info, species_transport)
     nlin(fstream, mechanism, species_info, species_transport)
 
-    viscosity(fstream, mechanism, species_info, species_transport, ntfit=50)
+    if use_eucken:
+        print("Using the Eucken formulation for the thermal conductivities")
+    viscosity(
+        fstream,
+        mechanism,
+        species_info,
+        species_transport,
+        ntfit=50,
+        use_eucken=use_eucken,
+    )
     diffcoefs(fstream, species_info, species_transport, ntfit=50)
     light_specs(fstream, idx_light_specs)
     thermaldiffratios(
@@ -318,7 +327,9 @@ def nlin(fstream, mechanism, species_info, species_transport):
     cw.writer(fstream, "}")
 
 
-def viscosity(fstream, mechanism, species_info, species_transport, ntfit):
+def viscosity(
+    fstream, mechanism, species_info, species_transport, ntfit, use_eucken=False
+):
     """Write the viscosity function."""
     n_species = species_info.n_species
     # compute single constants in g/cm/s
@@ -422,7 +433,15 @@ def viscosity(fstream, mechanism, species_info, species_transport, ntfit):
             f_trans = 5.0 / 2.0 * (1.0 - 2.0 / np.pi * a / b * cv_rot_r / cv_trans_r)
             if int(species_transport[spec][0]) == 0:
                 cond = ((visc * ru / spec.weight)) * (5.0 / 2.0) * cv_trans_r
+            elif use_eucken:
+                # Eucken formulation: lambda = mu (cv + 9/4 R) / W
+                cond = (
+                    visc
+                    * (cth.eval_cv_species(mechanism, spec, t) * ru + 9.0 / 4.0 * ru)
+                    / spec.weight
+                )
             else:
+                # Warnatz formulation
                 cond = ((visc * ru / spec.weight)) * (
                     f_trans * cv_trans_r + f_rot * cv_rot_r + f_vib * cv_vib_r
                 )

@@ -487,12 +487,37 @@ struct SimpleTransport
       }
     }
     if (wtr_get_mu) {
-      mu = 0.0;
-      for (int i = 0; i < NUM_SPECIES; ++i) {
-        mu += Xloc[i] *
-              (muloc[i] * muloc[i] * muloc[i] * muloc[i] * muloc[i] * muloc[i]);
+      if (tparm->use_sutherland_viscosity) {
+        // Sutherland law for the mixture viscosity (CGS)
+        mu = tparm->viscosity_mu_ref *
+             std::pow(Tloc / tparm->viscosity_T_ref, tparm->viscosity_power) *
+             (tparm->viscosity_T_ref + tparm->viscosity_S) /
+             (Tloc + tparm->viscosity_S);
+      } else if (tparm->use_wilke_mixture) {
+        // Wilke mixing rule:
+        //   mu = sum_i X_i mu_i / sum_j X_j phi_ij
+        //   phi_ij = [1 + (mu_i/mu_j)^1/2 (W_j/W_i)^1/4]^2
+        //            / sqrt(8 (1 + W_i/W_j))
+        mu = 0.0;
+        for (int i = 0; i < NUM_SPECIES; ++i) {
+          amrex::Real denom = 0.0;
+          for (int j = 0; j < NUM_SPECIES; ++j) {
+            const amrex::Real Wi_Wj = tparm->iwt[j] / tparm->iwt[i];
+            const amrex::Real fac = 1.0 + std::sqrt(muloc[i] / muloc[j]) /
+                                            std::sqrt(std::sqrt(Wi_Wj));
+            denom += Xloc[j] * fac * fac / std::sqrt(8.0 * (1.0 + Wi_Wj));
+          }
+          mu += Xloc[i] * muloc[i] / denom;
+        }
+      } else {
+        // Default empirical mixing rule
+        mu = 0.0;
+        for (int i = 0; i < NUM_SPECIES; ++i) {
+          mu += Xloc[i] * (muloc[i] * muloc[i] * muloc[i] * muloc[i] *
+                           muloc[i] * muloc[i]);
+        }
+        mu = std::cbrt(std::sqrt(mu));
       }
-      mu = std::cbrt(std::sqrt(mu));
     }
 
     // Species heat capacities: needed for the bulk viscosity and the LCT
@@ -522,10 +547,22 @@ struct SimpleTransport
       }
 
       lam = 0.0;
-      for (int i = 0; i < NUM_SPECIES; ++i) {
-        lam += Xloc[i] * std::sqrt(std::sqrt(lamloc[i]));
+      if (tparm->use_mathur_mixture) {
+        // Mathur mixing rule: lam = 1/2 (sum X_k lam_k + 1 / sum X_k/lam_k)
+        amrex::Real sum_lin = 0.0;
+        amrex::Real sum_inv = 0.0;
+        for (int i = 0; i < NUM_SPECIES; ++i) {
+          sum_lin += Xloc[i] * lamloc[i];
+          sum_inv += Xloc[i] / lamloc[i];
+        }
+        lam = 0.5 * (sum_lin + 1.0 / sum_inv);
+      } else {
+        // Default empirical mixing rule
+        for (int i = 0; i < NUM_SPECIES; ++i) {
+          lam += Xloc[i] * std::sqrt(std::sqrt(lamloc[i]));
+        }
+        lam = lam * lam * lam * lam;
       }
-      lam = lam * lam * lam * lam;
     }
 
     // Species diffusion and LCT conductivity: the binary coefficients are

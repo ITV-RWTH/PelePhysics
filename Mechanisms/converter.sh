@@ -4,10 +4,11 @@ help()
    # Display Help
    echo "Convert mechanism yaml file."
    echo
-   echo "Syntax: converter.sh [-h|f]"
+   echo "Syntax: converter.sh [-h|f|e]"
    echo "options:"
    echo "h     Print this Help."
    echo "f     Convert mechanism yaml file."
+   echo "e     Use the Eucken formulation for the thermal conductivities."
    echo
 }
 
@@ -36,13 +37,16 @@ function abspath() {
     fi;
 }
 
-while getopts ":hf:" option; do
+extra_args=()
+while getopts ":hf:e" option; do
    case $option in
       h) # display Help
          help
          exit;;
       f) # filename to convert
          filename=${OPTARG};;
+      e) # Eucken formulation for the thermal conductivities
+         extra_args+=("--use_eucken");;
       \?) # Invalid option
          echo "Error: Invalid option"
          exit;;
@@ -71,11 +75,11 @@ echo "Converting ${filename}"
 if command -v poetry &> /dev/null
 then
     poetry update
-    poetry run convert -f "${filename}"
+    poetry run convert -f "${filename}" "${extra_args[@]}"
 else
     echo "poetry could not be found. We recommend the use of poetry to ensure all necessary packages are available."
     echo "However, this script will proceed with the current python environment (and hope all the packages are available)."
-    python3 -m ceptr -f "${filename}"
+    python3 -m ceptr -f "${filename}" "${extra_args[@]}"
 fi
 
 

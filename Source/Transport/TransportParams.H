@@ -37,6 +37,7 @@ struct TransParm<EOSType, SutherlandTransport>
   amrex::Real Prandtl_number{0.7};
   amrex::Real viscosity_mu_ref{17.16e-5};
   amrex::Real viscosity_T_ref{273.15};
+  amrex::Real viscosity_power{1.5};
   amrex::Real viscosity_S{110.4};
   amrex::Real const_bulk_viscosity{0.0};
   amrex::Real const_diffusivity{1.0};
@@ -86,6 +87,15 @@ struct TransParm<EOSType, SimpleTransport>
   // ln of the Lennard-Jones well depth of every species pair, including the
   // polar/non-polar correction (EGlib LEVEPS), packed as binary_pair_index
   amrex::GpuArray<amrex::Real, NUM_BINARY_PAIRS> log_epsij = {0.0};
+  // Optional mixing rules / viscosity law (default: empirical mixture rules)
+  bool use_wilke_mixture = false;        // Wilke rule for mu
+  bool use_mathur_mixture = false;       // Mathur rule for lambda
+  bool use_sutherland_viscosity = false; // Sutherland law for mu
+  // Sutherland parameters, CGS units (air)
+  amrex::Real viscosity_mu_ref{17.16e-5};
+  amrex::Real viscosity_T_ref{273.15};
+  amrex::Real viscosity_power{1.5};
+  amrex::Real viscosity_S{110.4};
 };
 
 template <>
@@ -123,6 +133,15 @@ struct TransParm<eos::SRK, SimpleTransport>
   int conductivity_model{ConductivityModel::Mixture};
   int conductivity_niter{3};
   amrex::GpuArray<amrex::Real, NUM_BINARY_PAIRS> log_epsij = {0.0};
+  // Optional mixing rules / viscosity law (default: empirical mixture rules)
+  bool use_wilke_mixture = false;        // Wilke rule for mu
+  bool use_mathur_mixture = false;       // Mathur rule for lambda
+  bool use_sutherland_viscosity = false; // Sutherland law for mu
+  // Sutherland parameters, CGS units (air)
+  amrex::Real viscosity_mu_ref{17.16e-5};
+  amrex::Real viscosity_T_ref{273.15};
+  amrex::Real viscosity_power{1.5};
+  amrex::Real viscosity_S{110.4};
 };
 
 // ln(eps_ij) for every species pair: geometric mean of the well depths with
@@ -204,6 +223,31 @@ simple_transport_query_common(TParm* tparm)
   if (tparm->conductivity_niter < 1) {
     amrex::Abort("transport.conductivity_niter must be >= 1 (default 3)");
   }
+  pp.query("use_wilke_mixture", tparm->use_wilke_mixture);
+  pp.query("use_mathur_mixture", tparm->use_mathur_mixture);
+  pp.query("use_sutherland_viscosity", tparm->use_sutherland_viscosity);
+  pp.query("viscosity_mu_ref", tparm->viscosity_mu_ref);
+  pp.query("viscosity_T_ref", tparm->viscosity_T_ref);
+  pp.query("viscosity_power", tparm->viscosity_power);
+  pp.query("viscosity_S", tparm->viscosity_S);
+  if (tparm->use_wilke_mixture && tparm->use_sutherland_viscosity) {
+    amrex::Abort(
+      "transport.use_wilke_mixture and transport.use_sutherland_viscosity "
+      "are mutually exclusive");
+  }
+  if (
+    tparm->use_mathur_mixture &&
+    tparm->conductivity_model != ConductivityModel::Mixture) {
+    amrex::Abort(
+      "transport.use_mathur_mixture requires transport.conductivity_model = "
+      "mixture");
+  }
+  if (
+    tparm->use_sutherland_viscosity &&
+    (tparm->viscosity_mu_ref <= 0.0 || tparm->viscosity_T_ref <= 0.0)) {
+    amrex::Abort(
+      "transport.viscosity_mu_ref and viscosity_T_ref must be > 0 (CGS)");
+  }
   simple_transport_pair_epsilon(tparm);
 }
 
@@ -264,6 +308,7 @@ struct InitParm<transport::TransParm<EOSType, transport::SutherlandTransport>>
     pp.query("Prandtl_number", tparm->Prandtl_number);
     pp.query("viscosity_mu_ref", tparm->viscosity_mu_ref);
     pp.query("viscosity_T_ref", tparm->viscosity_T_ref);
+    pp.query("viscosity_power", tparm->viscosity_power);
     pp.query("viscosity_S", tparm->viscosity_S);
     pp.query("const_bulk_viscosity", tparm->const_bulk_viscosity);
     pp.query("const_diffusivity", tparm->const_diffusivity);
