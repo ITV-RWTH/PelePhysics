@@ -4,6 +4,7 @@ import math
 import pathlib
 import random
 import re
+import shutil
 import types
 
 import cantera as ct
@@ -11,6 +12,7 @@ import pytest
 import symengine
 import yaml
 
+import ceptr.check as check
 import ceptr.constants as cc
 import ceptr.converter as converter
 import ceptr.jacobian as cj
@@ -365,6 +367,49 @@ def test_fractional_coefficients_full_precision(tmp_path):
     assert "0.0617283945 * qdot" in text
     assert "0.123457 * qdot" not in text and "0.061728 * qdot" not in text
     assert "pow(std::max(sc[0], 0.0), 0.123456789)" in text
+
+
+needs_cxx = pytest.mark.skipif(check.compiler() is None, reason="no C++ compiler")
+
+
+def generate_copy(tmp_path, mname):
+    """Generate a copy of a committed mechanism in tmp_path, return the converter."""
+    shutil.copytree(mechanism_path(mname), tmp_path / mname)
+    mechanism = ct.Solution(tmp_path / mname / "mechanism.yaml")
+    conv = converter.Converter(mechanism, None, "homogeneous")
+    conv.writer()
+    return conv
+
+
+@needs_cxx
+def test_cantera_check_lidryer(tmp_path):
+    """The generated LiDryer rates agree with Cantera."""
+    conv = generate_copy(tmp_path, "LiDryer")
+    result = check.check_mechanism(conv)
+    assert result.passed, result.report(1e-6)
+
+
+@needs_cxx
+def test_cantera_check_single_collider(tmp_path):
+    """The falloff with a specific collider agrees with Cantera."""
+    conv = converter.Converter(single_collider_mechanism(tmp_path), None, "homogeneous")
+    conv.writer()
+    result = check.check_mechanism(conv)
+    assert result.passed, result.report(1e-6)
+
+
+@needs_cxx
+def test_cantera_check_detects_error(tmp_path):
+    """A wrong rate of progress fails the check and is reported first."""
+    conv = generate_copy(tmp_path, "LiDryer")
+    text = conv.hdrname.read_text()
+    match = re.compile(r"qf\[0\]\s*=").search(text, text.index("comp_qfqr("))
+    conv.hdrname.write_text(text[: match.end()] + " 2.0 *" + text[match.end() :])
+    result = check.check_mechanism(conv)
+    assert not result.passed
+    orig = next(k for k, i in conv.reaction_info.idxmap.items() if i == 0)
+    assert result.reactions[0][0] == orig
+    assert math.isclose(result.reactions[0][2], 1.0, rel_tol=1e-6)
 
 
 def test_air():

@@ -71,6 +71,16 @@ There are three ways to use CEPTR to generate C++ mechanism files for a given ch
              pressure variation. For that reason, source code for these mechanisms is saved in pressure-specific directories, for
              example ``${PELE_PHYSICS_HOME}/Mechanisms/POLIMI2020/1_000atm/``.
 
+   After writing the files, CEPTR compares the generated rates with Cantera's. It compiles ``mechanism.H`` with
+   stub AMReX headers into a small shared library, with the compiler given by ``CXX`` (default ``c++``), and compares
+   the forward and reverse rates of progress of every reaction and the net production rate of every species at 20
+   random states (300 to 2500 K, random composition, 0.1 to 10 atm, or the PLOG pressure). Each error is the
+   largest difference over the states, relative to the largest magnitude of that quantity over the states. If an
+   error exceeds ``--cantera_check_rtol`` (default ``1e-6``), CEPTR lists the worst reactions and species and exits
+   with status 1; the files are kept. ``--skip_cantera_check`` skips the comparison. It is also skipped, with a
+   message, for QSS and heterogeneous mechanisms, mechanisms without reactions, and when no compiler is found. The
+   comparison takes a few seconds and covers the rates only, not the Jacobian.
+
 
 2. Using a helper script in the directory containing the ``mechanism.yaml`` file::
 

@@ -2,12 +2,14 @@
 
 import argparse
 import pathlib
+import sys
 import time
 from itertools import repeat
 from multiprocessing import Pool, cpu_count
 
 import cantera as ct
 
+import ceptr.check as check
 import ceptr.constants as cc
 import ceptr.converter as converter
 import ceptr.reaction_info as cri
@@ -93,11 +95,14 @@ def convert(
     interface_name,
     plog_pressure,
     ask_plog=False,
+    cantera_check=True,
+    check_rtol=1e-6,
 ):
     """Convert a mechanism file.
 
     With ask_plog, the PLOG pressure is asked for when it is needed and not
-    given.
+    given. With cantera_check, the generated rates are compared with Cantera's
+    afterwards. Return False if that comparison fails, True otherwise.
     """
     print(f"""Converting file {fname}""")
 
@@ -132,6 +137,28 @@ def convert(
     conv.writer()
     conv.formatter()
 
+    if not cantera_check:
+        return True
+    result = check.check_mechanism(
+        conv,
+        pressure=plog_pressure if conv.reaction_info.has_plog_reactions else None,
+        rtol=check_rtol,
+    )
+    # flush: Pool workers are terminated without flushing their stdout
+    print(f"{fname}: {result.report(check_rtol)}", flush=True)
+    return result.passed
+
+
+def report_failures(fnames, passed):
+    """Print the mechanisms that failed the Cantera check, return True if any."""
+    failed = [str(f) for f, ok in zip(fnames, passed) if not ok]
+    if failed:
+        print("Generated rates disagree with Cantera for:")
+        for f in failed:
+            print(f"  {f}")
+        print("Rerun with --skip_cantera_check to skip the check.")
+    return bool(failed)
+
 
 def convert_many(
     mechnames,
@@ -143,11 +170,13 @@ def convert_many(
     gas_name,
     interface_name,
     plog_pressures,
+    cantera_check=True,
+    check_rtol=1e-6,
 ):
-    """Convert mechanisms in parallel."""
+    """Convert mechanisms in parallel, return False if any failed the check."""
     print(f"Using {ncpu} processes")
     with Pool(ncpu) as pool:
-        pool.starmap(
+        passed = pool.starmap(
             convert,
             zip(
                 mechnames,
@@ -158,8 +187,12 @@ def convert_many(
                 repeat(gas_name),
                 repeat(interface_name),
                 plog_pressures,
+                repeat(False),
+                repeat(cantera_check),
+                repeat(check_rtol),
             ),
         )
+    return not report_failures(mechnames, passed)
 
 
 def convert_lst(
@@ -172,10 +205,12 @@ def convert_lst(
     gas_name,
     interface_name,
     plog_pressure=None,
+    cantera_check=True,
+    check_rtol=1e-6,
 ):
     """Convert mechanisms from a file containing a list of directories."""
     mechnames, plog_pressures = parse_lst_file(lst, plog_pressure)
-    convert_many(
+    return convert_many(
         mechnames,
         repeat(qss_format_input),
         jacobian,
@@ -185,6 +220,8 @@ def convert_lst(
         gas_name,
         interface_name,
         plog_pressures,
+        cantera_check,
+        check_rtol,
     )
 
 
@@ -196,12 +233,14 @@ def convert_lst_qss(
     gas_name,
     interface_name,
     plog_pressure=None,
+    cantera_check=True,
+    check_rtol=1e-6,
 ):
     """Convert QSS mechanisms from a file of directories and format input."""
     mechnames, qss_format_inputs, plog_pressures = parse_qss_lst_file(
         lst, plog_pressure
     )
-    convert_many(
+    return convert_many(
         mechnames,
         qss_format_inputs,
         jacobian,
@@ -211,6 +250,8 @@ def convert_lst_qss(
         gas_name,
         interface_name,
         plog_pressures,
+        cantera_check,
+        check_rtol,
     )
 
 
@@ -286,7 +327,24 @@ def main():
         default=None,
     )
 
+    parser.add_argument(
+        "--skip_cantera_check",
+        action="store_true",
+        help="Do not compare the generated rates with Cantera's",
+    )
+
+    parser.add_argument(
+        "--cantera_check_rtol",
+        help="Relative tolerance of the comparison with Cantera",
+        type=float,
+        default=1e-6,
+    )
+
     args = parser.parse_args()
+    check_args = {
+        "cantera_check": not args.skip_cantera_check,
+        "check_rtol": args.cantera_check_rtol,
+    }
 
     if args.chemistry == "heterogeneous":
         assert (
@@ -294,7 +352,7 @@ def main():
         ), f"""Missing --interface_name argument.See 'phases' in {args.fname}"""
 
     if args.fname:
-        convert(
+        passed = convert(
             args.fname,
             not args.no_jacobian,
             args.qss_format_input,
@@ -304,9 +362,11 @@ def main():
             args.interface_name,
             args.plog_pressure,
             ask_plog=True,
+            **check_args,
         )
+        report_failures([args.fname], [passed])
     elif args.lst:
-        convert_lst(
+        passed = convert_lst(
             args.lst,
             not args.no_jacobian,
             args.qss_format_input,
@@ -316,9 +376,10 @@ def main():
             args.gas_name,
             args.interface_name,
             args.plog_pressure,
+            **check_args,
         )
     elif args.lst_qss:
-        convert_lst_qss(
+        passed = convert_lst_qss(
             args.lst_qss,
             not args.no_jacobian,
             args.ncpu,
@@ -326,9 +387,12 @@ def main():
             args.gas_name,
             args.interface_name,
             args.plog_pressure,
+            **check_args,
         )
     end = time.time()
     print(f"CEPTR run time: {end-start:.2f} s")
+    if not passed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
