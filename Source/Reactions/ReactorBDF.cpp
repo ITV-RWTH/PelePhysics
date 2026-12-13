@@ -47,7 +47,8 @@ get_bdf_matrix_and_rhs(
   amrex::Real current_time,
   amrex::Real time_init,
   amrex::Real Jmat2d[NUM_SPECIES + 1][NUM_SPECIES + 1],
-  amrex::Real rhs[NUM_SPECIES + 1])
+  amrex::Real rhs[NUM_SPECIES + 1],
+  const bool nonneg_rates)
 {
 #if !defined(AMREX_USE_GPU) || (NUM_SPECIES < 55)
   BDFParams bdfp;
@@ -83,12 +84,12 @@ get_bdf_matrix_and_rhs(
 
   utils::fKernelSpec<ReactorBDF::Ordering>(
     0, 1, current_time - time_init, reactor_type, soln, ydot, rhoe_init,
-    rhoesrc_ext, rYsrc_ext);
+    rhoesrc_ext, rYsrc_ext, nullptr, nonneg_rates);
 
   if (tstepscheme == TRPZSCHEME) {
     utils::fKernelSpec<ReactorBDF::Ordering>(
       0, 1, current_time - time_init, reactor_type, soln_n, ydot_n, rhoe_init,
-      rhoesrc_ext, rYsrc_ext);
+      rhoesrc_ext, rYsrc_ext, nullptr, nonneg_rates);
   }
 
   for (int ii = 0; ii < (NUM_SPECIES + 1); ii++) {
@@ -124,6 +125,7 @@ ReactorBDF::init(int reactor_type, int /*ncells*/)
   pp.query("bdf_gmres_tol", m_gmres_tol);
   pp.query("bdf_gmres_precond", m_gmres_precond);
   pp.query("clean_init_massfrac", m_clean_init_massfrac);
+  pp.query("nonneg_rates", m_nonneg_rates);
   pp.query("bdf_scheme", m_tstepscheme);
   if (m_tstepscheme < BDF1SCHEME || m_tstepscheme > BDF3SCHEME) {
     amrex::Abort(
@@ -206,6 +208,7 @@ ReactorBDF::react(
     amrex::Clamp(m_gmres_kspiters, 1, KSPSIZE);
   const int captured_nonlinear_iters = m_nonlinear_iters;
   const int captured_gmres_precond = m_gmres_precond;
+  const bool captured_nonneg_rates = m_nonneg_rates;
 
   amrex::Gpu::DeviceVector<int> v_nsteps(ncells, 0);
   int* d_nsteps = v_nsteps.data();
@@ -270,7 +273,7 @@ ReactorBDF::react(
         get_bdf_matrix_and_rhs(
           soln, soln_n, soln_nm1, soln_nm2, captured_reactor_type, tstepscheme,
           dt, rhoe_init, rhoesrc_ext, rYsrc_ext, current_time, time_init,
-          Jmat2d, rhs);
+          Jmat2d, rhs, captured_nonneg_rates);
 
         performgmres(
           Jmat2d, rhs, dsoln0, dsoln, captured_gmres_precond,
@@ -372,6 +375,7 @@ ReactorBDF::react(
     amrex::Clamp(m_gmres_kspiters, 1, KSPSIZE);
   const int captured_nonlinear_iters = m_nonlinear_iters;
   const int captured_gmres_precond = m_gmres_precond;
+  const bool captured_nonneg_rates = m_nonneg_rates;
 
   int ncells = static_cast<int>(box.numPts());
   const auto len = amrex::length(box);
@@ -449,7 +453,7 @@ ReactorBDF::react(
         get_bdf_matrix_and_rhs(
           soln, soln_n, soln_nm1, soln_nm2, captured_reactor_type, tstepscheme,
           dt, rhoe_init, rhoesrc_ext, rYsrc_ext, current_time, time_init,
-          Jmat2d, rhs);
+          Jmat2d, rhs, captured_nonneg_rates);
 
         performgmres(
           Jmat2d, rhs, dsoln0, dsoln, captured_gmres_precond,

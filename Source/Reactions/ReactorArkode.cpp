@@ -17,6 +17,7 @@ ReactorArkode::init(int reactor_type, int /*ncells*/)
   pp.query("rk_method", rk_method);
   pp.query("rk_controller", rk_controller);
   pp.query("clean_init_massfrac", m_clean_init_massfrac);
+  pp.query("nonneg_rates", m_nonneg_rates);
   std::string method_string = "ARKODE_ZONNEVELD_5_3_4";
   std::string controller_string = "PID";
 
@@ -224,6 +225,7 @@ ReactorArkode::react(
   user_data->ncells = ncells;
   user_data->neq = neq;
   user_data->reactor_type = captured_reactor_type;
+  user_data->nonneg_rates = m_nonneg_rates;
   user_data->verbose = verbose;
   user_data->rhoe_init = v_rhoe_init.begin();
   user_data->rhoesrc_ext = v_rhoesrc_ext.begin();
@@ -311,6 +313,7 @@ ReactorArkode::react(
   user_data->ncells = ncells;
   user_data->neq = neq;
   user_data->reactor_type = captured_reactor_type;
+  user_data->nonneg_rates = m_nonneg_rates;
   user_data->verbose = verbose;
   user_data->rhoe_init = v_rhoe_init.begin();
   user_data->rhoesrc_ext = v_rhoesrc_ext.begin();
@@ -391,10 +394,11 @@ ReactorArkode::cF_RHS(
   auto* rhoe_init = udata->rhoe_init;
   auto* rhoesrc_ext = udata->rhoesrc_ext;
   auto* rYsrc_ext = udata->rYsrc_ext;
+  const bool nonneg_rates = udata->nonneg_rates;
   amrex::ParallelFor(udata->ncells, [=] AMREX_GPU_DEVICE(int icell) noexcept {
     utils::fKernelSpec<Ordering>(
       icell, ncells, dt_save, reactor_type, yvec_d, ydot_d, rhoe_init,
-      rhoesrc_ext, rYsrc_ext);
+      rhoesrc_ext, rYsrc_ext, nullptr, nonneg_rates);
   });
 
   amrex::Gpu::Device::streamSynchronize();

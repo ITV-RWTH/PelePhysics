@@ -210,6 +210,7 @@ private:
   int m_analytical_jacobian{-1};
   int m_precond_type{-1};
   bool m_clean_init_massfrac{false};
+  bool m_nonneg_rates{false};
   bool m_abort_on_failure{true};
 };
 } // namespace pele::physics::reactions

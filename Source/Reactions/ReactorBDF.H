@@ -123,6 +123,7 @@ private:
   amrex::Real m_gmres_tol{1e-10};
   int m_reactor_type{0};
   bool m_clean_init_massfrac{false};
+  bool m_nonneg_rates{false};
   utils::FlattenOps<Ordering> flatten_ops;
   int m_gmres_precond{2};
   int m_gmres_kspiters{NUM_SPECIES + 1};

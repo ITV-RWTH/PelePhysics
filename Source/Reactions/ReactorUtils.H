@@ -374,7 +374,8 @@ fKernelSpec(
   const amrex::Real* rhoesrc_ext,
   const amrex::Real* rYs,
   const pele::physics::eos::EosParm<pele::physics::PhysicsType::eos_type>*
-    eosparm = nullptr)
+    eosparm = nullptr,
+  const bool nonneg_rates = false)
 {
   auto eos = pele::physics::PhysicsType::eos(eosparm);
   amrex::Real rho_pt = 0.0, rho_pt_inv = 0.0;
@@ -407,7 +408,22 @@ fKernelSpec(
 #endif
 
   amrex::GpuArray<amrex::Real, NUM_SPECIES> cdots_pt = {0.0};
-  eos.RTY2WDOT(rho_pt, temp_pt, massfrac.arr, cdots_pt.arr);
+  if (nonneg_rates) {
+    // Production rates from the non-negative part of the mass fractions
+    // (ode.nonneg_rates). Where transport drives a species below zero
+    // within the step, rates evaluated at the negative value can run away:
+    // a recombination A + B -> C with [A], [B] < 0 has a positive rate and
+    // deepens both deficits. Clipping only affects states with negative mass
+    // fractions; temperature and energy use the unclipped state, and every
+    // reaction still conserves mass.
+    amrex::GpuArray<amrex::Real, NUM_SPECIES> massfrac_pos = {0.0};
+    for (int n = 0; n < NUM_SPECIES; n++) {
+      massfrac_pos[n] = amrex::max<amrex::Real>(massfrac[n], 0.0);
+    }
+    eos.RTY2WDOT(rho_pt, temp_pt, massfrac_pos.arr, cdots_pt.arr);
+  } else {
+    eos.RTY2WDOT(rho_pt, temp_pt, massfrac.arr, cdots_pt.arr);
+  }
 
   amrex::Real rhoesrc = rhoesrc_ext[icell];
   for (int n = 0; n < NUM_SPECIES; n++) {

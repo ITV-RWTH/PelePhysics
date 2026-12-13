@@ -194,7 +194,16 @@ The general ``ode.*`` keywords are shared by all ODE integrators and thus are al
   caller can detect the failure (e.g. to reject the time step and redo it with a smaller one). This option applies
   to the ``Array4`` version of ``react()``, on CPU (cell by cell) and GPU (where the cells are integrated as one
   batch, so a failure flags every cell of the batch); the other code paths always abort on failure.
-- ``ode.analytical_jacobian`` is a bit less obvious: 
+- ``ode.nonneg_rates`` (default ``0``): with ``1``, the production rates in the right-hand side are evaluated from
+  the non-negative part of the mass fractions, :math:`\max(Y_k, 0)`; temperature and energy still use the
+  unclipped state, and the analytical Jacobian is unchanged. This only affects states with negative mass fractions,
+  and it conserves mass because every reaction does. It guards against a runaway that rates evaluated at negative
+  concentrations can cause: when the external forcing (transport) drives two radicals A and B below zero within a
+  step, a recombination A + B :math:`\rightarrow` C has a positive rate that deepens both deficits. Where the
+  recombination is fast, as for many radical recombinations in cold gas, the exact solution of the ODE can then blow
+  up within the step and no tolerance or solver setting helps. The option is read by all reactors (CVODE, ARKODE,
+  RK64, BDF).
+- ``ode.analytical_jacobian`` is a bit less obvious:
 
   - If ``cvode.solve_type = 1``, then ``ode.analytical_jacobian = 1`` will activate the use of an Analytical Jacobian. 
   

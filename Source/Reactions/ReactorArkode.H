@@ -34,6 +34,7 @@ struct ARKODEUserData
   int neq;
   int verbose;
   int reactor_type;
+  bool nonneg_rates = false; // Rates from max(Y, 0) (ode.nonneg_rates)
   amrex::Real dt_save;
   amrex::Real* rhoe_init = nullptr;
   amrex::Real* rhoesrc_ext = nullptr;
@@ -153,6 +154,7 @@ private:
   int atomic_reductions{1};
 #endif
   bool m_clean_init_massfrac{false};
+  bool m_nonneg_rates{false};
 };
 
 } // namespace pele::physics::reactions

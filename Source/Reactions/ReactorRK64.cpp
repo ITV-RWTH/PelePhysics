@@ -16,6 +16,7 @@ ReactorRK64::init(int reactor_type, int /*ncells*/)
   pp.query("rk64_nsubsteps_min", rk64_nsubsteps_min);
   pp.query("rk64_nsubsteps_max", rk64_nsubsteps_max);
   pp.query("clean_init_massfrac", m_clean_init_massfrac);
+  pp.query("nonneg_rates", m_nonneg_rates);
   return (0);
 }
 
@@ -65,6 +66,7 @@ ReactorRK64::react(
   const int captured_nsubsteps_max = rk64_nsubsteps_max;
   const amrex::Real captured_abstol = absTol;
   const auto* leosparm = m_d_eosparm;
+  const bool captured_nonneg_rates = m_nonneg_rates;
   RK64Params rkp;
 
   amrex::Gpu::DeviceVector<int> v_nsteps(ncells, 0);
@@ -104,7 +106,7 @@ ReactorRK64::react(
       for (int stage = 0; stage < rkp.nstages_rk64; stage++) {
         utils::fKernelSpec<Ordering>(
           0, 1, current_time - time_init, captured_reactor_type, soln_reg, ydot,
-          rhoe_init, rhoesrc_ext, rYsrc_ext, leosparm);
+          rhoe_init, rhoesrc_ext, rYsrc_ext, leosparm, captured_nonneg_rates);
 
         for (int sp = 0; sp < neq; sp++) {
           error_reg[sp] += rkp.err_rk64[stage] * dt_rk * ydot[sp];
@@ -194,6 +196,7 @@ ReactorRK64::react(
   const int captured_nsubsteps_max = rk64_nsubsteps_max;
   const amrex::Real captured_abstol = absTol;
   const auto* leosparm = m_d_eosparm;
+  const bool captured_nonneg_rates = m_nonneg_rates;
   RK64Params rkp;
 
   int ncells = static_cast<int>(box.numPts());
@@ -254,7 +257,7 @@ ReactorRK64::react(
       for (int stage = 0; stage < rkp.nstages_rk64; stage++) {
         utils::fKernelSpec<Ordering>(
           0, 1, current_time - time_init, captured_reactor_type, soln_reg, ydot,
-          rhoe_init, rhoesrc_ext, rYsrc_ext, leosparm);
+          rhoe_init, rhoesrc_ext, rYsrc_ext, leosparm, captured_nonneg_rates);
 
         for (int sp = 0; sp < neq; sp++) {
           error_reg[sp] += rkp.err_rk64[stage] * dt_rk * ydot[sp];

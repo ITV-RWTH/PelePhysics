@@ -49,6 +49,7 @@ ReactorCvode::init(int reactor_type, int /*ncells*/)
   pp.query("max_nls_iters", max_nls_iters);
   pp.query("max_fp_accel", max_fp_accel);
   pp.query("clean_init_massfrac", m_clean_init_massfrac);
+  pp.query("nonneg_rates", m_nonneg_rates);
   pp.query("print_profiling", m_print_profiling);
 
   // Query CVODE options
@@ -936,6 +937,7 @@ ReactorCvode::allocUserData(
     static_cast<int>(m_reactor_type == ReactorTypes::h_reactor_type);
   int nspec_tot = (NUM_SPECIES)*a_ncells;
   udata->reactor_type = m_reactor_type;
+  udata->nonneg_rates = m_nonneg_rates;
   udata->ncells = a_ncells;
   udata->verbose = verbose;
 #ifdef AMREX_USE_GPU
@@ -1741,10 +1743,11 @@ ReactorCvode::cF_RHS(
   auto* rhoe_init = udata->rhoe_init;
   auto* rhoesrc_ext = udata->rhoesrc_ext;
   auto* rYsrc_ext = udata->rYsrc_ext;
+  const bool nonneg_rates = udata->nonneg_rates;
   amrex::ParallelFor(ncells, [=] AMREX_GPU_DEVICE(int icell) noexcept {
     utils::fKernelSpec<Ordering>(
       icell, ncells, dt_save, reactor_type, yvec_d, ydot_d, rhoe_init,
-      rhoesrc_ext, rYsrc_ext);
+      rhoesrc_ext, rYsrc_ext, nullptr, nonneg_rates);
   });
   amrex::Gpu::Device::streamSynchronize();
   return 0;
@@ -1921,7 +1924,8 @@ ReactorCvode::report_cell_failure(
       const amrex::Real rho_inv = 1.0 / rho;
 
       os << "  reactor_type = " << m_reactor_type
-         << ", clean_init_massfrac = " << m_clean_init_massfrac << "\n";
+         << ", clean_init_massfrac = " << m_clean_init_massfrac
+         << ", nonneg_rates = " << m_nonneg_rates << "\n";
       os << "  input:  rho = " << rho << ", T_in = " << T_in(iv)
          << ", T(rho,e/h,Y) = " << T_init << "\n";
       os << "          rhoE/rhoH = " << rEner_in(iv)

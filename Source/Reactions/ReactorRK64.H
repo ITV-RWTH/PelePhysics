@@ -138,6 +138,7 @@ private:
   utils::FlattenOps<Ordering> flatten_ops;
   int m_reactor_type{0};
   bool m_clean_init_massfrac{false};
+  bool m_nonneg_rates{false};
 };
 } // namespace pele::physics::reactions
 #endif
